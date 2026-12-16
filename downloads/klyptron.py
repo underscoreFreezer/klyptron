@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Klyptron by underscoreFreezer - inteligentná história schránky s kontextom (Windows).
+Klyptron by underscoreFreezer - smart clipboard history with context (Windows).
 
-Jediný súbor, iba štandardná knižnica Pythonu (tkinter/ttk, ctypes, json, re,
+Single file, Python standard library only (tkinter/ttk, ctypes, json, re,
 datetime, os + threading/queue/ipaddress/uuid).
 
-Spustenie:            python klyptron.py
-Balenie do .exe:      pyinstaller --onefile --windowed --icon="icon.ico" --add-data "icon.ico;." klyptron.py
+Run:                  python klyptron.py
+Build .exe:           pyinstaller --onefile --windowed --icon="icon.ico" --add-data "icon.ico;." klyptron.py
 
-História sa ukladá do:  %APPDATA%\\Klyptron\\klyptron_history.json
+History is saved to:  %APPDATA%\\Klyptron\\klyptron_history.json
 """
 
 import ctypes
@@ -30,15 +30,15 @@ import tkinter.font as tkfont
 from tkinter import messagebox, ttk
 
 # ----------------------------------------------------------------------------
-# Konštanty
+# Constants
 # ----------------------------------------------------------------------------
 APP_NAME = "Klyptron by underscoreFreezer"
 IS_WINDOWS = os.name == "nt"
-MAX_UNPINNED = 500            # max. počet nepripnutých záznamov v histórii
-MAX_TEXT_LEN = 2_000_000      # max. dĺžka jedného uloženého záznamu (znaky)
-PREVIEW_LIMIT = 300_000       # max. počet znakov zobrazených v náhľade
-POLL_SECONDS = 0.2            # ako často vlákno kontroluje schránku
-CONTENT_PREVIEW_LEN = 200     # dĺžka náhľadu v stĺpci "Obsah"
+MAX_UNPINNED = 500            # max number of unpinned entries in history
+MAX_TEXT_LEN = 2_000_000      # max length of a single saved entry (characters)
+PREVIEW_LIMIT = 300_000       # max number of characters shown in preview
+POLL_SECONDS = 0.2            # how often the background thread polls the clipboard
+CONTENT_PREVIEW_LEN = 200     # preview length in the "Content" column
 
 CF_UNICODETEXT = 13
 GMEM_MOVEABLE = 0x0002
@@ -52,10 +52,10 @@ ICON_FILE = "icon.ico"
 
 
 def resource_path(relative_path):
-    """Cesta k pribalenému súboru - funguje v skripte aj po zabalení cez PyInstaller.
+    """Path to a bundled resource - works both in script mode and when packaged with PyInstaller.
 
-    Pri `--onefile` PyInstaller rozbalí súbory do dočasného priečinka sys._MEIPASS;
-    pri bežnom spustení sa hľadá vedľa skriptu.
+    With `--onefile`, PyInstaller extracts files into the temporary folder sys._MEIPASS;
+    when running normally, it looks next to the script.
     """
     base = getattr(sys, "_MEIPASS", None)
     if not base:
@@ -120,12 +120,12 @@ if IS_WINDOWS:
         wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
     kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
 
-    # Formát, ktorým správcovia hesiel označujú citlivý obsah (nemá sa zaznamenávať).
+    # Format used by password managers to mark sensitive content (should not be recorded).
     _FMT_EXCLUDE = user32.RegisterClipboardFormatW("ExcludeClipboardContentFromMonitorProcessing")
 
 
 def clipboard_sequence():
-    """Číslo, ktoré sa zmení pri každej zmene obsahu schránky (lacná kontrola)."""
+    """Number that increments whenever the clipboard content changes (cheap check)."""
     return int(user32.GetClipboardSequenceNumber())
 
 
@@ -137,7 +137,7 @@ def clipboard_is_excluded():
 
 
 def read_clipboard_text():
-    """Prečíta Unicode text zo schránky (alebo None)."""
+    """Read Unicode text from the clipboard (or None)."""
     for _ in range(15):
         if user32.OpenClipboard(None):
             break
@@ -162,7 +162,7 @@ def read_clipboard_text():
 
 
 def write_clipboard_text(text, hwnd):
-    """Zapíše Unicode text do schránky. Vráti True pri úspechu."""
+    """Write Unicode text to the clipboard. Returns True on success."""
     data = text.replace("\r\n", "\n").replace("\n", "\r\n")
     buf = ctypes.create_unicode_buffer(data)
     size = ctypes.sizeof(buf)
@@ -192,7 +192,7 @@ def write_clipboard_text(text, hwnd):
 
 
 def foreground_info():
-    """(názov programu, titulok okna) aktívneho okna."""
+    """(executable name, window title) of the active foreground window."""
     hwnd = user32.GetForegroundWindow()
     if not hwnd:
         return "", ""
@@ -216,7 +216,7 @@ def foreground_info():
 
 
 class ClipboardMonitor(threading.Thread):
-    """Vlákno na pozadí: sleduje schránku a posiela nové texty do fronty (GUI nezamrzne)."""
+    """Background thread: monitors the clipboard and pushes new text items to the queue (keeps GUI responsive)."""
 
     def __init__(self, out_queue):
         super().__init__(daemon=True)
@@ -244,7 +244,7 @@ class ClipboardMonitor(threading.Thread):
 
 
 # ----------------------------------------------------------------------------
-# Automatická detekcia typu obsahu
+# Automatic content type detection
 # ----------------------------------------------------------------------------
 RE_URL = re.compile(r"^(?:(?:https?|ftp|file)://|www\.)\S+$", re.I)
 RE_EMAIL = re.compile(r"^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$")
@@ -382,7 +382,7 @@ def detect_type(text):
 
 
 def normalize_color(value):
-    """Prevedie #RGB / #RGBA / #RRGGBB / #RRGGBBAA na farbu, ktorú pochopí Tk."""
+    """Convert #RGB / #RGBA / #RRGGBB / #RRGGBBAA into a color format understood by Tk."""
     v = value.strip()
     if len(v) == 5:
         return v[:4]
@@ -392,7 +392,7 @@ def normalize_color(value):
 
 
 # ----------------------------------------------------------------------------
-# Texty (EN / SK)
+# UI strings (EN / SK)
 # ----------------------------------------------------------------------------
 STRINGS = {
     "EN": {
@@ -508,7 +508,7 @@ STRINGS = {
 }
 
 # ----------------------------------------------------------------------------
-# Farebné témy
+# Color themes
 # ----------------------------------------------------------------------------
 THEMES = {
     "light": {
@@ -527,19 +527,19 @@ THEMES = {
 
 
 # ----------------------------------------------------------------------------
-# Hlavná aplikácia
+# Main application
 # ----------------------------------------------------------------------------
 class Klyptron(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.lang = "EN"                      # EN je predvolená po každom spustení
+        self.lang = "EN"                      # EN is the default on every startup
         self.theme = "light"
         self.data_path = get_data_path()
         self.entries = []
         self.by_id = {}
         self._i18n = []
         self._status = ("s_ready", {})
-        self._suppress = None                 # (text, platné do) - ignorovanie vlastného kopírovania
+        self._suppress = None                 # (text, valid_until) - ignore self-copied content
         self._load_error = None
         self.filter_key = "all"
         self.queue = queue.Queue()
@@ -576,14 +576,14 @@ class Klyptron(tk.Tk):
         self.after(150, self.poll_queue)
         self.protocol("WM_DELETE_WINDOW", self.on_close)
 
-    # ---------------------------------------------------------------- ikona
+    # ----------------------------------------------------------------- icon
     def load_icon(self):
-        """Nastaví ikonu okna (a panela úloh). Ak icon.ico chýba, aplikácia beží ďalej."""
+        """Set the window (and taskbar) icon. If icon.ico is missing, the app continues normally."""
         path = resource_path(ICON_FILE)
         if not os.path.isfile(path):
             return
         try:
-            self.iconbitmap(default=path)       # default= => aj pre všetky dialógy
+            self.iconbitmap(default=path)       # default= applies to all child dialogs as well
         except tk.TclError:
             pass
 
@@ -598,7 +598,7 @@ class Klyptron(tk.Tk):
         self._i18n.append((widget, key))
         return widget
 
-    # ----------------------------------------------------------------- fonty
+    # ---------------------------------------------------------------- fonts
     def _setup_fonts(self):
         families = set(tkfont.families())
         family = next((f for f in ("Segoe UI", "Tahoma", "Arial") if f in families), None)
@@ -622,7 +622,7 @@ class Klyptron(tk.Tk):
         self.style = ttk.Style(self)
         self.style.theme_use("clam")
 
-        # --- panel nástrojov
+        # --- toolbar
         tb = ttk.Frame(self, relief="groove", borderwidth=2, padding=(6, 4))
         tb.pack(side="top", fill="x", padx=4, pady=(4, 0))
 
@@ -641,7 +641,7 @@ class Klyptron(tk.Tk):
                             command=self.on_monitor_toggle), "chk_monitor")
         self.chk_monitor.pack(side="left", padx=4)
 
-        # pravá strana (balí sa odzadu)
+        # right side (packed in reverse order)
         self.theme_var = tk.StringVar(value=self.theme)
         self._reg(ttk.Radiobutton(tb, style="Toolbutton", variable=self.theme_var, value="dark",
                                   command=self.on_theme), "theme_dark").pack(side="right", padx=(2, 0))
@@ -656,7 +656,7 @@ class Klyptron(tk.Tk):
                         command=self.on_lang).pack(side="right", padx=2)
         self._reg(ttk.Label(tb), "lbl_lang").pack(side="right", padx=(8, 4))
 
-        # --- vyhľadávanie a filter
+        # --- search and filter
         sf = ttk.Frame(self, padding=(8, 6))
         sf.pack(side="top", fill="x", padx=4)
         self._reg(ttk.Label(sf), "lbl_search").pack(side="left")
@@ -675,7 +675,7 @@ class Klyptron(tk.Tk):
         self.bind("<Control-f>", lambda e: (self.search_entry.focus_set(),
                                             self.search_entry.select_range(0, "end")))
 
-        # --- stavový riadok (najprv, aby bol vždy viditeľný)
+        # --- status bar (packed first so it always stays visible)
         self.sb = tk.Frame(self)
         self.sb.pack(side="bottom", fill="x")
         ttk.Sizegrip(self.sb).pack(side="right", anchor="se")
@@ -686,7 +686,7 @@ class Klyptron(tk.Tk):
         self.sb_msg = tk.Label(self.sb, anchor="w", relief="sunken", bd=1, padx=8)
         self.sb_msg.pack(side="left", fill="both", expand=True, pady=(2, 0))
 
-        # --- hlavná oblasť: zoznam + náhľad
+        # --- main area: list + preview
         self.paned = tk.PanedWindow(self, orient="vertical", sashwidth=6, sashrelief="raised",
                                     bd=0, opaqueresize=True)
         self.paned.pack(side="top", fill="both", expand=True, padx=8, pady=(0, 6))
@@ -711,7 +711,7 @@ class Klyptron(tk.Tk):
         self._build_preview(self.preview_frame)
         self.paned.add(self.preview_frame, minsize=170, height=260, stretch="never")
 
-        # --- udalosti a kontextové menu
+        # --- events and context menu
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.on_select())
         self.tree.bind("<Double-1>", self.on_double_click)
         self.tree.bind("<Return>", lambda e: self.copy_selected())
@@ -766,7 +766,7 @@ class Klyptron(tk.Tk):
         tsb.pack(side="right", fill="y")
         self.text.bind("<Button-1>", lambda e: self.text.focus_set())
 
-    # ----------------------------------------------------------------- témy
+    # --------------------------------------------------------------- themes
     def apply_theme(self):
         p = THEMES[self.theme]
         s = self.style
@@ -837,7 +837,7 @@ class Klyptron(tk.Tk):
                     darkcolor=p["dark"], relief="raised")
         s.map("TScrollbar", background=[("active", p["btn_hover"])])
 
-        # klasické tk widgety
+        # classic tk widgets
         self.paned.configure(bg=p["bg"])
         self.sb.configure(bg=p["bg"])
         for lab in (self.sb_msg, self.sb_count, self.sb_mon):
@@ -852,7 +852,7 @@ class Klyptron(tk.Tk):
         self._style_popdown(p)
 
     def _style_popdown(self, p):
-        """Rozbaľovací zoznam ttk.Combobox je klasický tk.Listbox - prefarbíme ho zvlášť."""
+        """The ttk.Combobox dropdown list is a classic tk.Listbox - style it separately."""
         try:
             pop = str(self.tk.call("ttk::combobox::PopdownWindow", str(self.filter_cb)))
             self.tk.call(pop + ".f.l", "configure", "-background", p["field"],
@@ -861,7 +861,7 @@ class Klyptron(tk.Tk):
         except tk.TclError:
             pass
 
-    # ---------------------------------------------------------------- jazyk
+    # ------------------------------------------------------------- language
     def apply_language(self):
         self.title("%s \u2013 %s" % (APP_NAME, self.tr("app_subtitle")))
         for widget, key in self._i18n:
@@ -888,7 +888,7 @@ class Klyptron(tk.Tk):
         self.apply_theme()
         self.save()
 
-    # ------------------------------------------------------------ stavový riadok
+    # ----------------------------------------------------------- status bar
     def set_status(self, key, **kw):
         self._status = (key, kw)
         self.render_status()
@@ -913,7 +913,7 @@ class Klyptron(tk.Tk):
         on = self.mon_var.get() and IS_WINDOWS
         self.sb_mon.configure(text=self.tr("s_mon_on" if on else "s_mon_off"))
 
-    # ------------------------------------------------------------------ dáta
+    # ----------------------------------------------------------------- data
     def load_data(self):
         if not os.path.exists(self.data_path):
             return
@@ -965,7 +965,7 @@ class Klyptron(tk.Tk):
 
     def _trim(self):
         kept, unpinned = [], 0
-        for e in self.entries:          # zoznam je od najnovších
+        for e in self.entries:          # list is ordered newest first
             if e["pinned"]:
                 kept.append(e)
             elif unpinned < MAX_UNPINNED:
@@ -973,7 +973,7 @@ class Klyptron(tk.Tk):
                 unpinned += 1
         self.entries = kept
 
-    # ----------------------------------------------------- zachytávanie schránky
+    # ---------------------------------------------------- clipboard capture
     def poll_queue(self):
         try:
             while True:
@@ -993,7 +993,7 @@ class Klyptron(tk.Tk):
             return
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         existing = next((e for e in self.entries if e["text"] == text), None)
-        if existing:                    # duplicita: presunieme na začiatok s novým kontextom
+        if existing:                    # duplicate: move to the top with updated context
             self.entries.remove(existing)
             entry = existing
             entry.update({"time": now, "app": item["app"], "window": item["window"]})
@@ -1016,7 +1016,7 @@ class Klyptron(tk.Tk):
                 self.monitor.active.clear()
         self.update_counts()
 
-    # --------------------------------------------------------------- zoznam
+    # ----------------------------------------------------------------- list
     def current_entry(self):
         sel = self.tree.selection()
         return self.by_id.get(sel[0]) if sel else None
@@ -1064,7 +1064,7 @@ class Klyptron(tk.Tk):
         self.filter_cb.current(0)
         self.refresh_list()
 
-    # ------------------------------------------------------------ náhľad
+    # -------------------------------------------------------------- preview
     def on_select(self):
         self.show_entry(self.current_entry())
         self.update_buttons()
@@ -1109,7 +1109,7 @@ class Klyptron(tk.Tk):
         self.ctx.entryconfigure(1, label=self.tr(pin_key))
         self.ctx.entryconfigure(3, label=self.tr("btn_delete"))
 
-    # ------------------------------------------------------------ akcie
+    # -------------------------------------------------------------- actions
     def on_double_click(self, event):
         if self.tree.identify_region(event.x, event.y) == "cell":
             self.copy_selected()
@@ -1138,7 +1138,7 @@ class Klyptron(tk.Tk):
             self.clipboard_clear()
             self.clipboard_append(text)
             self.update_idletasks()
-        self._suppress = (text, time.time() + 2.0)   # nezaznamenať vlastné kopírovanie
+        self._suppress = (text, time.time() + 2.0)   # do not record self-copied text
         self.set_status("s_copied")
 
     def toggle_pin(self):
@@ -1194,7 +1194,7 @@ class Klyptron(tk.Tk):
 
 def main():
     if IS_WINDOWS:
-        try:                                    # ostré zobrazenie na HiDPI monitoroch
+        try:                                    # sharp rendering on HiDPI displays
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except Exception:
             try:
@@ -1202,7 +1202,7 @@ def main():
             except Exception:
                 pass
     if IS_WINDOWS:
-        try:                                    # vlastná ikona v paneli úloh (nie ikona Pythonu)
+        try:                                    # custom taskbar icon (instead of the default Python icon)
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("underscoreFreezer.Klyptron")
         except Exception:
             pass
